@@ -20,51 +20,32 @@
         <url>http://www.datamigrators.com/</url>
     </organization>
 
-    <packaging>atlassian-plugin</packaging>
+    <packaging>jar</packaging>
 
-    <properties>
-        <bamboo.version>5.13.0</bamboo.version>
-        <bamboo.data.version>5.13.0</bamboo.data.version>
-        <amps.version>8.0.4</amps.version>
-        <plugin.testrunner.version>1.2.3</plugin.testrunner.version>
-        <build.timestamp>${maven.build.timestamp}</build.timestamp>
-        <maven.build.timestamp.format>yyyy-MM-dd HH:mm</maven.build.timestamp.format>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.source>1.8</maven.compiler.source>
-        <maven.compiler.target>1.8</maven.compiler.target>
-    </properties>
+	<properties>
+		<maven.compiler.source>17</maven.compiler.source>
+		<maven.compiler.target>17</maven.compiler.target>
+		<auto-service.version>1.0.1</auto-service.version>
+		<build.timestamp>${maven.build.timestamp}</build.timestamp>
+		<maven.build.timestamp.format>yyyy-MM-dd HH:mm</maven.build.timestamp.format>
+	</properties>
 
     <dependencies>
-        <dependency>
-            <groupId>com.datamigrators.mettle</groupId>
-            <artifactId>dm-mettle-plugin-api</artifactId>
-            <version>1.0-SNAPSHOT</version>
-            <exclusions>
-                <exclusion>
-                <groupId>org.slf4j</groupId>
-                <artifactId>slf4j-api</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-        <dependency>
-            <groupId>com.datamigrators.license</groupId>
-            <artifactId>dm-license-validator</artifactId>
-            <version>1.0-SNAPSHOT</version>
-            <exclusions>
-            	<exclusion>
-            		<artifactId>jackson-databind</artifactId>
-            		<groupId>com.fasterxml.jackson.core</groupId>
-            	</exclusion>
-            	<exclusion>
-            		<artifactId>jackson-annotations</artifactId>
-            		<groupId>com.fasterxml.jackson.core</groupId>
-            	</exclusion>
-            	<exclusion>
-            		<artifactId>jackson-dataformat-yaml</artifactId>
-            		<groupId>com.fasterxml.jackson.dataformat</groupId>
-            	</exclusion>
-            </exclusions>
-        </dependency>
+		<dependency>
+			<groupId>com.google.auto.service</groupId>
+			<artifactId>auto-service-annotations</artifactId>
+			<version>${auto-service.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>com.datamigrators.mettle</groupId>
+			<artifactId>dm-nextgen-api</artifactId>
+			<version>1.0-SNAPSHOT</version>
+		</dependency>
+		<dependency>
+			<groupId>com.datamigrators.mettle</groupId>
+			<artifactId>dm-nextgen-cli-utils</artifactId>
+			<version>1.0-SNAPSHOT</version>
+		</dependency>
         <dependency>
             <groupId>com.datamigrators.mettle</groupId>
             <artifactId>dm-mettle-nextgen-services</artifactId>
@@ -78,84 +59,54 @@
             <version>4.11</version>
             <scope>test</scope>
         </dependency>
-        <dependency>
-            <groupId>com.datamigrators.mettle</groupId>
-            <artifactId>debug-command-shell</artifactId>
-            <version>1.0-SNAPSHOT</version>
+		<dependency>
+			<groupId>com.datamigrators.mettle</groupId>
+			<artifactId>dm-nextgen-debug</artifactId>
+			<version>1.0-SNAPSHOT</version>
             <scope>provided</scope>
-        </dependency>
+		</dependency>
     </dependencies>
 
     <build>
         <plugins>
 			<plugin>
-			    <groupId>org.apache.maven.plugins</groupId>
-			    <artifactId>maven-dependency-plugin</artifactId>
-			    <version>3.1.1</version>
-			    <executions>
-			        <execution>
-			            <id>resource-dependencies</id>
-			            <phase>generate-resources</phase>
-			            <goals>
-			                <goal>unpack</goal>
-			            </goals>
-			            <configuration>
-			                <artifactItems>
-				                <artifactItem>
-						            <groupId>com.datamigrators.license</groupId>
-						            <artifactId>dm-license-validator</artifactId>
-						            <version>1.0-SNAPSHOT</version>
-				                    <type>jar</type>
-				                    <overWrite>true</overWrite>
-				                </artifactItem>
-			                </artifactItems>
-			                <includes>License_config_file.yaml</includes>
-			                <outputDirectory>${project.build.directory}/generated-resources</outputDirectory>
-			            </configuration>
-			        </execution>
-			    </executions>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<version>3.6.1</version>
+				<configuration>
+					<annotationProcessorPaths>
+						<path>
+							<groupId>com.google.auto.service</groupId>
+							<artifactId>auto-service</artifactId>
+							<version>${auto-service.version}</version>
+						</path>
+						<path>
+							<groupId>com.datamigrators.mettle</groupId>
+							<artifactId>dm-nextgen-api</artifactId>
+							<version>1.0-SNAPSHOT</version>
+						</path>
+					</annotationProcessorPaths>
+				</configuration>
 			</plugin>
-            <plugin>
-		        <artifactId>maven-resources-plugin</artifactId>
-		        <version>3.1.0</version>
-		        <executions>
-		          <execution>
-		            <id>filter-resources</id>
-		            <!-- 
-		            phase should be process-resources but the bamboo-maven-plugin will overwrite our 
-		            filtered resource during the prepare-package phase. Defer execution to ensure
-		            out version is copied *after* bamboo-maven-plugin has finished.
-		            -->
-		            <phase>prepare-package</phase>
-		            <goals>
-		              <goal>copy-resources</goal>
-		            </goals>
-		            <configuration>
-		              <outputDirectory>${project.build.directory}/classes</outputDirectory>
-		              <overwrite>true</overwrite>
-		              <resources>          
-		                <resource>
-		                  <directory>${project.build.directory}/generated-resources</directory>
-		                  <filtering>true</filtering>
-		                  <includes>
-		                  	<include>License_config_file.yaml</include>
-		                  </includes>
-		                </resource>
-		              </resources>              
-		            </configuration>            
-		          </execution>
-		    	</executions>
-	      	</plugin>
-            <plugin>
-                <groupId>com.atlassian.maven.plugins</groupId>
-                <artifactId>bamboo-maven-plugin</artifactId>
-                <version>${amps.version}</version>
-                <extensions>true</extensions>
-                <configuration>
-                    <productVersion>${bamboo.version}</productVersion>
-                    <productDataVersion>${bamboo.data.version}</productDataVersion>
-                </configuration>
-            </plugin>
+
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-jar-plugin</artifactId>
+			</plugin>
+
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-shade-plugin</artifactId>
+				<version>3.6.0</version>
+				<executions>
+					<execution>
+					<phase>package</phase>
+					<goals>
+						<goal>shade</goal>
+					</goals>
+					</execution>
+				</executions>
+			</plugin>
         </plugins>
     </build>
 
