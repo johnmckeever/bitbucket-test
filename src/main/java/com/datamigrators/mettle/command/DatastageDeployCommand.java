@@ -15,7 +15,7 @@ import com.beust.jcommander.ParameterException;
 import com.beust.jcommander.Parameters;
 import com.datamigrators.mettle.command.annotations.Command;
 import com.datamigrators.mettle.command.api.RunnableCommand;
-import com.datamigrators.mettle.command.validators.MutuallyExcludeProjectOrProjectId;
+import com.datamigrators.mettle.command.api.validators.MutuallyExcludeProjectOrProjectId;
 import com.datamigrators.mettle.exception.ReadAssetRepositoryException;
 import com.datamigrators.mettle.nextgen.deploy.AssetImporter;
 import com.datamigrators.mettle.nextgen.deploy.AssetTypeNotSupportedException;
