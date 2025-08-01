@@ -18,6 +18,7 @@ import com.datamigrators.mettle.command.api.RunnableCommand;
 import com.datamigrators.mettle.command.validators.MutuallyExcludeProjectOrProjectId;
 import com.datamigrators.mettle.exception.ReadAssetRepositoryException;
 import com.datamigrators.mettle.nextgen.deploy.AssetImporter;
+import com.datamigrators.mettle.nextgen.deploy.AssetTypeNotSupportedException;
 import com.datamigrators.mettle.nextgen.migration.MigrationCache;
 import com.datamigrators.mettle.nextgen.repository.cams.Cp4dInstance;
 import com.datamigrators.mettle.nextgen.repository.datastage.DataStageExport;
@@ -52,7 +53,7 @@ public class DatastageDeployCommand implements RunnableCommand {
     protected MigrationCache cache = null;
 
     @Override
-    public void execute(PrintStream out, PrintStream err) throws KeyManagementException, NoSuchAlgorithmException, IOException, ReadAssetRepositoryException, URISyntaxException {    
+    public void execute(PrintStream out, PrintStream err) throws KeyManagementException, NoSuchAlgorithmException, IOException, ReadAssetRepositoryException, URISyntaxException, AssetTypeNotSupportedException {
 
         ClientFactory clientFactory = null;
         AssetImporter importer = null;
@@ -94,6 +95,9 @@ public class DatastageDeployCommand implements RunnableCommand {
             err.println(e.getMessage());
             throw e;
         } catch (URISyntaxException e) {
+            throw e;
+        } catch (AssetTypeNotSupportedException e) {
+            err.println(e.getMessage());
             throw e;
         } finally {
             if (clientFactory != null)
