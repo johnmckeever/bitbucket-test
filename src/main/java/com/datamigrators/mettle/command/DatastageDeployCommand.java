@@ -69,36 +69,17 @@ public class DatastageDeployCommand implements RunnableCommand {
                 projectId = getProjectId(projectName, clientFactory, authenticator);
 
             File compilationLogs = new File("log/compilation");
-            File importLogs = new File("log/import");
 
             DataStageExport export = new DataStageExport(Paths.get(assetsPath));
 
-            importer = new AssetImporter(clientFactory, authenticator, projectId, importLogs.getAbsolutePath(), includeJobInTestName, out, err);
-            // TODO: handle status from `importer.run()`
+            importer = new AssetImporter(clientFactory, authenticator, projectId, includeJobInTestName, out, err);
             importer.run(export);
 
             out.println("\nDone.");
 
-        } catch (KeyManagementException e) {
-            err.println("\nError authenticating with CP4D. Please ensure you are providing a valid API key.");
-            throw e;
-        } catch (NoSuchAlgorithmException e) {
-            err.println("\nError occurred with CP4D authentication:");
-            throw e;
-        } catch (IOException e) {
-            err.println(e.getMessage());
-            throw e;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             err.println("\nFailed due to thread interrupt. Assets may have still been imported.");
-        } catch (ReadAssetRepositoryException e) {
-            err.println(e.getMessage());
-            throw e;
-        } catch (URISyntaxException e) {
-            throw e;
-        } catch (AssetTypeNotSupportedException e) {
-            err.println(e.getMessage());
-            throw e;
         } finally {
             if (clientFactory != null)
                 clientFactory.shutdownNow();
