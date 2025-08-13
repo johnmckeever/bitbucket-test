@@ -85,8 +85,6 @@ public class DatastageDeployCommand implements RunnableCommand {
         try {
             initialise();
 
-            File compilationLogs = new File("log/compilation");
-
             DataStageExport export = new DataStageExport(Paths.get(assetsPath));
 
             Cp4dFingerprintComparison comparison = calculateProjectDifferences(export);
