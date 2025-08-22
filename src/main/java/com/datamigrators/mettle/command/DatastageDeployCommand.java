@@ -12,7 +12,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,6 +27,7 @@ import com.datamigrators.mettle.nextgen.deploy.AssetTypeNotSupportedException;
 import com.datamigrators.mettle.nextgen.deploy.ChangeDetectionService;
 import com.datamigrators.mettle.nextgen.deploy.DeletionService;
 import com.datamigrators.mettle.nextgen.deploy.DeletionService.AssetDeletionResult;
+import com.datamigrators.mettle.nextgen.deploy.ImpactAnalysisService;
 import com.datamigrators.mettle.nextgen.deploy.ImportService;
 import com.datamigrators.mettle.nextgen.migration.AssetImportResult;
 import com.datamigrators.mettle.nextgen.migration.ImportResults;
@@ -103,6 +103,19 @@ public class DatastageDeployCommand implements RunnableCommand {
             ImportResults importResults = importService.importAssets(export, refsToImport, this::handleImportResult);
 
             reportImportSummary(importResults);
+
+            Collection<String> importedIds = importResults.getSuccessful()
+                .stream()
+                .filter(r -> r.getStatus().equals(DataImportStatus.COMPLETED))
+                .map(AssetImportResult::getId)
+                .toList();
+
+            out.println("Marking impacted assets for compilation");
+
+            ImpactAnalysisService impactAnalysisService = new ImpactAnalysisService(clientFactory, authenticator, projectId);
+            Collection<String> impactedAssets = impactAnalysisService.runImpactAnalysis(importedIds);
+
+            impactAnalysisService.markAssetsAsStale(impactedAssets);
 
             out.println("\nDone.");
 
