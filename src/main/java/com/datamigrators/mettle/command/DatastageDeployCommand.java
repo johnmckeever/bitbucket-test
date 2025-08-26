@@ -4,6 +4,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.net.URISyntaxException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.KeyManagementException;
 import java.security.NoSuchAlgorithmException;
@@ -12,6 +14,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,26 +23,33 @@ import com.beust.jcommander.IParametersValidator;
 import com.beust.jcommander.Parameter;
 import com.beust.jcommander.ParameterException;
 import com.beust.jcommander.Parameters;
+import com.beust.jcommander.ParametersDelegate;
 import com.datamigrators.mettle.command.annotations.Command;
 import com.datamigrators.mettle.command.api.RunnableCommand;
 import com.datamigrators.mettle.command.api.validators.MutuallyExcludeProjectOrProjectId;
+import com.datamigrators.mettle.command.utils.Cp4dConnection;
+import com.datamigrators.mettle.command.utils.Cp4dCredentials;
+import com.datamigrators.mettle.command.utils.ProjectRef;
 import com.datamigrators.mettle.exception.ReadAssetRepositoryException;
 import com.datamigrators.mettle.nextgen.deploy.AssetTypeNotSupportedException;
 import com.datamigrators.mettle.nextgen.deploy.ChangeDetectionService;
 import com.datamigrators.mettle.nextgen.deploy.DeletionService;
 import com.datamigrators.mettle.nextgen.deploy.DeletionService.AssetDeletionResult;
 import com.datamigrators.mettle.nextgen.deploy.ImpactAnalysisService;
-import com.datamigrators.mettle.nextgen.deploy.ImportService;
+import com.datamigrators.mettle.nextgen.deploy.ImportRequestSupervisor;
 import com.datamigrators.mettle.nextgen.migration.AssetImportResult;
 import com.datamigrators.mettle.nextgen.migration.ImportResults;
+import com.datamigrators.mettle.nextgen.repository.Asset;
 import com.datamigrators.mettle.nextgen.repository.Cp4dAssetReference;
 import com.datamigrators.mettle.nextgen.repository.Cp4dFingerprintComparison;
-import com.datamigrators.mettle.nextgen.repository.cams.Cp4dInstance;
 import com.datamigrators.mettle.nextgen.repository.datastage.DataStageExport;
+import com.datamigrators.mettle.nextgen.repository.query.QueryBuilder;
+import com.datamigrators.mettle.nextgen.utils.RequestReplyService;
 import com.datamigrators.nextgen.client.authentication.Authenticator;
 import com.datamigrators.nextgen.client.model.ds.migration.DataImportError;
 import com.datamigrators.nextgen.client.model.ds.migration.DataImportStatus;
 import com.datamigrators.nextgen.client.model.ds.migration.ImportFlowWarning;
+
 import com.datamigrators.nextgen.client.ClientFactory;
 import com.datamigrators.nextgen.client.api.ds.migration.MigrationApi;
 
@@ -46,27 +57,19 @@ import com.datamigrators.nextgen.client.api.ds.migration.MigrationApi;
 @Parameters(parametersValidators = { MutuallyExcludeProjectOrProjectId.class, DatastageDeployCommand.AssetsFileOrDirectoryExists.class })
 public class DatastageDeployCommand implements RunnableCommand {
 
-    @Parameter(names = "-project", description = "The name of the CP4D project to import into (required when -project-id not provided)", required = false)
-    protected String projectName;
+    @ParametersDelegate
+	private Cp4dCredentials credentials = new Cp4dCredentials();
 
-    @Parameter(names = "-project-id", description = "The ID of the CP4D project to import into (required when -project-name not provided)", required = false)
-    protected String projectId;
-
-    @Parameter(names = "-url", description = "The base URL of the CP4D instance", required = true)
-    protected String baseUrl;
+	@ParametersDelegate
+	private ProjectRef projectRef = new ProjectRef();
 
     @Parameter(names = "-assets", description = "Path to DataStage export zip file or directory", required = true)
     protected String assetsPath;
 
-    @Parameter(names = "-user", description = "CP4D/CP4DaaS username", required = true)
-    protected String username;
-
-    @Parameter(names = "-api-key", description = "CP4D/CP4DaaS API key", required = true)
-    protected String apiKey;
-
     @Parameter(names = "-include-job-in-test-name", description = "Test case names will include the job name in the jUnit reports", required = false)
     protected Boolean includeJobInTestName = false;
 
+    private String projectId;
     private ClientFactory clientFactory;
     private Authenticator authenticator;
     private MigrationApi migrationClient;
@@ -82,8 +85,13 @@ public class DatastageDeployCommand implements RunnableCommand {
         this.out = out;
         this.err = err;
 
-        try {
-            initialise();
+        try (Cp4dConnection connection = credentials.connect()) {
+
+            projectId = projectRef.getProjectId(connection);
+            clientFactory = connection.getFactory();
+            authenticator = connection.getAuthenticator();
+
+            migrationClient = connection.getFactory().createClient(MigrationApi.class, authenticator);
 
             DataStageExport export = new DataStageExport(Paths.get(assetsPath));
 
@@ -93,16 +101,9 @@ public class DatastageDeployCommand implements RunnableCommand {
                 deleteAssets(comparison.getRemoved());
             }
 
-            Collection<Cp4dAssetReference> refsToImport = new HashSet<>();
-            refsToImport.addAll(comparison.getAdded());
-            refsToImport.addAll(comparison.getModified());
-
             out.println("\nImporting added and modified assets...");
 
-            ImportService importService = new ImportService(migrationClient, projectId);
-            ImportResults importResults = importService.importAssets(export, refsToImport, this::handleImportResult);
-
-            reportImportSummary(importResults);
+            ImportResults importResults = importAssets(getAssetsToImport(export, comparison));
 
             Collection<String> importedIds = importResults.getSuccessful()
                 .stream()
@@ -110,7 +111,7 @@ public class DatastageDeployCommand implements RunnableCommand {
                 .map(AssetImportResult::getId)
                 .toList();
 
-            out.println("Marking impacted assets for compilation");
+            out.println("\nMarking impacted assets for compilation");
 
             ImpactAnalysisService impactAnalysisService = new ImpactAnalysisService(clientFactory, authenticator, projectId);
             Collection<String> impactedAssets = impactAnalysisService.runImpactAnalysis(importedIds);
@@ -128,40 +129,69 @@ public class DatastageDeployCommand implements RunnableCommand {
         }
     }
 
-    private void initialise() throws IOException, KeyManagementException, NoSuchAlgorithmException {
-
-        out.println("Authenticating with CP4D...");
-
-        clientFactory = new ClientFactory(baseUrl);
-        authenticator = clientFactory.createAuthenticator(username, apiKey);
-
-        migrationClient = clientFactory.createClient(MigrationApi.class, authenticator);
-
-        if (projectId == null)
-            projectId = getProjectId(projectName, clientFactory, authenticator);
-    }
-
-    private String getProjectId(String projectName, ClientFactory clientFactory, Authenticator authenticator) throws IOException {
-
-        Cp4dInstance instance = new Cp4dInstance(clientFactory, authenticator);
-
-        Map<String, String> projects = instance.getProjects();
-
-        for (String key: projects.keySet()) {
-            if (projects.get(key).equals(projectName)) {
-                return key;
-            }
-        }
-
-        throw new ParameterException("\nCould not find a CP4D project matching the provided project name\n");
-    }
-
     private Cp4dFingerprintComparison calculateProjectDifferences(DataStageExport export) throws IOException, AssetTypeNotSupportedException {
 
         ChangeDetectionService changeDetectionService = new ChangeDetectionService(migrationClient, projectId);
         Cp4dFingerprintComparison comparison = changeDetectionService.calculateFingerprintComparison(export);
 
         return comparison;
+    }
+
+    public Collection<Asset> getAssetsToImport(DataStageExport export, Cp4dFingerprintComparison comparison) {
+
+        Collection<Cp4dAssetReference> refsToImport = new HashSet<>();
+        refsToImport.addAll(comparison.getAdded());
+        refsToImport.addAll(comparison.getModified());
+
+        Collection<Asset> assetsToImport = new HashSet<>();
+
+        for (Cp4dAssetReference ref : refsToImport) {
+            Optional<Asset> asset = export.findFirstAsset(
+                ref.getType(),
+                QueryBuilder.assetField(Asset::getName).matchesPhrase(ref.getName()).build()
+            );
+            if (asset.isPresent()) {
+                assetsToImport.add(asset.get());
+            }
+        }
+
+        return assetsToImport;
+    }
+
+    private ImportResults importAssets(Collection<Asset> assets) throws IOException, InterruptedException {
+
+        RequestReplyService<Collection<Asset>, AssetImportResult, IOException> requestReplyService = constructRequestReplyService();
+        requestReplyService.submit(assets);
+
+        ImportResults importResults = new ImportResults();
+
+        AssetImportResult importResult = requestReplyService.take();
+        while (importResult != null) {
+
+            importResults.add(importResult);
+            handleImportResult(importResult);
+
+            importResult = requestReplyService.take();
+        }
+
+        reportImportSummary(importResults);
+        return importResults;
+    }
+
+    private RequestReplyService<Collection<Asset>, AssetImportResult, IOException> constructRequestReplyService() throws IOException {
+
+        Path tmpDir = Files.createTempDirectory("MCI_DataStageDeployCommand");
+
+        ImportRequestSupervisor.Factory requestSupervisorFactory = new ImportRequestSupervisor.Factory()
+            .setMigrationClient(migrationClient)
+            .setProjectId(projectId)
+            .setTempDir(tmpDir);
+
+        int maxConcurrentRequests = 1;
+
+        RequestReplyService<Collection<Asset>, AssetImportResult, IOException> requestReplyService = new RequestReplyService<>(requestSupervisorFactory, maxConcurrentRequests);
+
+        return requestReplyService;
     }
 
     private void deleteAssets(Collection<Cp4dAssetReference> assetsToDelete) {
