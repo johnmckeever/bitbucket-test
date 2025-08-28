@@ -36,7 +36,7 @@ import com.datamigrators.mettle.nextgen.deploy.ChangeDetectionService;
 import com.datamigrators.mettle.nextgen.deploy.DeletionService;
 import com.datamigrators.mettle.nextgen.deploy.DeletionService.AssetDeletionResult;
 import com.datamigrators.mettle.nextgen.deploy.ImpactAnalysisService;
-import com.datamigrators.mettle.nextgen.deploy.ImportRequestSupervisor;
+import com.datamigrators.mettle.nextgen.deploy.ImportService;
 import com.datamigrators.mettle.nextgen.migration.AssetImportResult;
 import com.datamigrators.mettle.nextgen.migration.ImportResults;
 import com.datamigrators.mettle.nextgen.repository.Asset;
@@ -182,16 +182,13 @@ public class DatastageDeployCommand implements RunnableCommand {
 
         Path tmpDir = Files.createTempDirectory("MCI_DataStageDeployCommand");
 
-        ImportRequestSupervisor.Factory requestSupervisorFactory = new ImportRequestSupervisor.Factory()
-            .setMigrationClient(migrationClient)
-            .setProjectId(projectId)
-            .setTempDir(tmpDir);
+        RequestReplyService<Collection<Asset>, AssetImportResult, IOException> service = new ImportService.Builder()
+            .withMigrationClient(migrationClient)
+            .withProjectId(projectId)
+            .withTmpDir(tmpDir)
+            .build();
 
-        int maxConcurrentRequests = 1;
-
-        RequestReplyService<Collection<Asset>, AssetImportResult, IOException> requestReplyService = new RequestReplyService<>(requestSupervisorFactory, maxConcurrentRequests);
-
-        return requestReplyService;
+        return service;
     }
 
     private void deleteAssets(Collection<Cp4dAssetReference> assetsToDelete) {
