@@ -53,9 +53,9 @@ import com.datamigrators.nextgen.client.model.ds.migration.ImportFlowWarning;
 import com.datamigrators.nextgen.client.ClientFactory;
 import com.datamigrators.nextgen.client.api.ds.migration.MigrationApi;
 
-@Command(name = "deploy", namespace = "datastage", description = "Import DataStage assets into a CP4D project")
-@Parameters(parametersValidators = { MutuallyExcludeProjectOrProjectId.class, DatastageDeployCommand.AssetsFileOrDirectoryExists.class })
-public class DatastageDeployCommand implements RunnableCommand {
+@Command(name = "import", namespace = "datastage", description = "Incrementally import DataStage assets into a CP4D project")
+@Parameters(parametersValidators = { MutuallyExcludeProjectOrProjectId.class, DatastageImportCommand.AssetsFileOrDirectoryExists.class })
+public class DatastageImportCommand implements RunnableCommand {
 
     @ParametersDelegate
 	private Cp4dCredentials credentials = new Cp4dCredentials();
@@ -77,7 +77,7 @@ public class DatastageDeployCommand implements RunnableCommand {
     private PrintStream out;
     private PrintStream err;
 
-	private final Logger logger = LoggerFactory.getLogger(DatastageDeployCommand.class);
+	private final Logger logger = LoggerFactory.getLogger(DatastageImportCommand.class);
 
     @Override
     public void execute(PrintStream out, PrintStream err) throws KeyManagementException, NoSuchAlgorithmException, IOException, ReadAssetRepositoryException, URISyntaxException, AssetTypeNotSupportedException {
@@ -180,7 +180,7 @@ public class DatastageDeployCommand implements RunnableCommand {
 
     private RequestReplyService<Collection<Asset>, AssetImportResult, IOException> constructRequestReplyService() throws IOException {
 
-        Path tmpDir = Files.createTempDirectory("MCI_DataStageDeployCommand");
+        Path tmpDir = Files.createTempDirectory("MCI_DataStageImportCommand");
 
         RequestReplyService<Collection<Asset>, AssetImportResult, IOException> service = new ImportService.Builder()
             .withMigrationClient(migrationClient)

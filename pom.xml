@@ -10,10 +10,10 @@
         <version>2.3-SNAPSHOT</version>
     </parent>
 
-    <groupId>com.datamigrators.mettle</groupId>
-    <artifactId>dm-nextgen-deploy-plugin</artifactId>
+    <groupId>com.mettleci.mcix</groupId>
+    <artifactId>mcix-import</artifactId>
     <version>1.0-SNAPSHOT</version>
-    <name>MettleCI CP4D Deploy Plugin</name>
+    <name>MettleCI CP4D Import Plugin</name>
 
     <organization>
         <name>Data Migrators</name>
