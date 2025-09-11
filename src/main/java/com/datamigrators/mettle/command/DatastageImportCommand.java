@@ -26,7 +26,6 @@ import com.beust.jcommander.Parameters;
 import com.beust.jcommander.ParametersDelegate;
 import com.datamigrators.mettle.command.annotations.Command;
 import com.datamigrators.mettle.command.api.RunnableCommand;
-import com.datamigrators.mettle.command.api.validators.MutuallyExcludeProjectOrProjectId;
 import com.datamigrators.mettle.command.utils.Cp4dConnection;
 import com.datamigrators.mettle.command.utils.Cp4dCredentials;
 import com.datamigrators.mettle.command.utils.ProjectRef;
@@ -54,7 +53,6 @@ import com.datamigrators.nextgen.client.ClientFactory;
 import com.datamigrators.nextgen.client.api.ds.migration.MigrationApi;
 
 @Command(name = "import", namespace = "datastage", description = "Incrementally import DataStage assets into a CP4D project")
-@Parameters(parametersValidators = { MutuallyExcludeProjectOrProjectId.class, DatastageImportCommand.AssetsFileOrDirectoryExists.class })
 public class DatastageImportCommand implements RunnableCommand {
 
     @ParametersDelegate
