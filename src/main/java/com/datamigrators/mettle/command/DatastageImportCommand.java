@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.KeyManagementException;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,7 +23,6 @@ import org.slf4j.LoggerFactory;
 import com.beust.jcommander.IParametersValidator;
 import com.beust.jcommander.Parameter;
 import com.beust.jcommander.ParameterException;
-import com.beust.jcommander.Parameters;
 import com.beust.jcommander.ParametersDelegate;
 import com.datamigrators.mettle.command.annotations.Command;
 import com.datamigrators.mettle.command.api.RunnableCommand;
@@ -36,6 +36,8 @@ import com.datamigrators.mettle.nextgen.deploy.DeletionService;
 import com.datamigrators.mettle.nextgen.deploy.DeletionService.AssetDeletionResult;
 import com.datamigrators.mettle.nextgen.deploy.ImpactAnalysisService;
 import com.datamigrators.mettle.nextgen.deploy.ImportService;
+import com.datamigrators.mettle.nextgen.deploy.api.AssetMetadata;
+import com.datamigrators.mettle.nextgen.deploy.api.ProjectTrackingStatusResponse;
 import com.datamigrators.mettle.nextgen.migration.AssetImportResult;
 import com.datamigrators.mettle.nextgen.migration.ImportResults;
 import com.datamigrators.mettle.nextgen.repository.Asset;
@@ -48,9 +50,13 @@ import com.datamigrators.nextgen.client.authentication.Authenticator;
 import com.datamigrators.nextgen.client.model.ds.migration.DataImportError;
 import com.datamigrators.nextgen.client.model.ds.migration.DataImportStatus;
 import com.datamigrators.nextgen.client.model.ds.migration.ImportFlowWarning;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import retrofit2.Response;
 
 import com.datamigrators.nextgen.client.ClientFactory;
 import com.datamigrators.nextgen.client.api.ds.migration.MigrationApi;
+import com.datamigrators.nextgen.client.api.ds.migration.MigrationApi.ProjectTrackingStatusBuilder;
 
 @Command(name = "import", namespace = "datastage", description = "Incrementally import DataStage assets into a CP4D project")
 public class DatastageImportCommand implements RunnableCommand {
@@ -99,22 +105,19 @@ public class DatastageImportCommand implements RunnableCommand {
                 deleteAssets(comparison.getRemoved());
             }
 
-            out.println("\nImporting added and modified assets...");
-
-            ImportResults importResults = importAssets(getAssetsToImport(export, comparison));
-
-            Collection<String> importedIds = importResults.getSuccessful()
-                .stream()
-                .filter(r -> r.getStatus().equals(DataImportStatus.COMPLETED))
-                .map(AssetImportResult::getId)
-                .toList();
+            Collection<Asset> assetsToImport = getAssetsToImport(export, comparison);
+            Collection<String> idsToImport = getIdsToImport(assetsToImport);
 
             out.println("\nMarking impacted assets for compilation");
 
             ImpactAnalysisService impactAnalysisService = new ImpactAnalysisService(clientFactory, authenticator, projectId);
-            Collection<String> impactedAssets = impactAnalysisService.runImpactAnalysis(importedIds);
+            Collection<String> impactedAssets = impactAnalysisService.runImpactAnalysis(idsToImport);
 
             impactAnalysisService.markAssetsAsStale(impactedAssets);
+
+            out.println("\nImporting added and modified assets...");
+
+           importAssets(assetsToImport);
 
             out.println("\nDone.");
 
@@ -154,6 +157,37 @@ public class DatastageImportCommand implements RunnableCommand {
         }
 
         return assetsToImport;
+    }
+
+    private Collection<String> getIdsToImport(Collection<Asset> assetsToImport) throws IOException {
+
+        ObjectMapper objectMapper = new ObjectMapper();
+
+        ProjectTrackingStatusBuilder request = migrationClient.projectTrackingStatus()
+            .withProjectId(projectId);
+
+        Response<String> response = request.call();
+        ProjectTrackingStatusResponse parsedResponse = objectMapper.readValue(response.body(), ProjectTrackingStatusResponse.class);
+
+        Collection<AssetMetadata> assetMetadata = parsedResponse.getAllAssets();
+
+        Map<String, String> nameTypeToId = new HashMap<>();
+
+        for (AssetMetadata asset : assetMetadata) {
+            nameTypeToId.put(String.format("%s.%s", asset.getName(), asset.getAssetType()), asset.getId());
+        }
+
+        Collection<String> idsToImport = new ArrayList<>();
+
+        for (Asset asset : assetsToImport) {
+            String id = nameTypeToId.get(String.format("%s.%s",
+                asset.getName(),
+                asset.getAssetType()
+            ));
+            if (id != null) idsToImport.add(id);
+        }
+
+        return idsToImport;
     }
 
     private ImportResults importAssets(Collection<Asset> assets) throws IOException, InterruptedException {
