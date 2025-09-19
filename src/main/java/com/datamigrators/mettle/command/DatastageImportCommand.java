@@ -70,9 +70,6 @@ public class DatastageImportCommand implements RunnableCommand {
     @Parameter(names = "-assets", description = "Path to DataStage export zip file or directory", required = true)
     protected String assetsPath;
 
-    @Parameter(names = "-include-job-in-test-name", description = "Test case names will include the job name in the jUnit reports", required = false)
-    protected Boolean includeJobInTestName = false;
-
     private String projectId;
     private ClientFactory clientFactory;
     private Authenticator authenticator;
